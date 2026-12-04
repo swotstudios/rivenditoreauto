@@ -1,6 +1,6 @@
 /* ==========================================================================
    RivenditoreAuto.com — main.js
-   JavaScript vanilla: fade-in on scroll, validazione form, invio (placeholder).
+   JavaScript vanilla: fade-in on scroll, validazione form e invio.
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -60,7 +60,6 @@ function initLeadForm() {
   var form = document.getElementById('lead-form');
   if (!form) return;
 
-  var statusEl = document.getElementById('form-status');
   var submitBtn = form.querySelector('.btn-submit');
 
   var requiredFields = [
@@ -104,7 +103,7 @@ function initLeadForm() {
       return;
     }
 
-    submitLead(form, submitBtn, statusEl);
+    submitLead(form, submitBtn);
   });
 }
 
@@ -134,26 +133,21 @@ function setStatus(message, type) {
   var statusEl = document.getElementById('form-status');
   if (!statusEl) return;
   statusEl.textContent = message;
-  statusEl.classList.remove('success', 'error');
+  statusEl.classList.remove('success', 'error', 'info');
   if (type) statusEl.classList.add(type);
 }
 
 /**
  * Invio del lead.
  *
- * PLACEHOLDER — al momento la funzione simula soltanto l'invio (nessun dato
- * viene trasmesso a un server esterno). Da sostituire con l'integrazione
- * definitiva quando sarà decisa, ad esempio:
- *
- *   fetch('https://formspree.io/f/XXXXXXX', {
- *     method: 'POST',
- *     headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
- *     body: JSON.stringify(payload)
- *   })
- *
- * oppure un endpoint backend proprietario.
+ * FORM_ENDPOINT: URL che riceve i dati in POST come JSON (es. Formspree o un
+ * backend proprietario). Finché è vuoto, il modulo non può inviare da solo:
+ * prepara un'email già compilata che l'utente deve spedire.
  */
-function submitLead(form, submitBtn, statusEl) {
+var FORM_ENDPOINT = '';
+var CONTACT_EMAIL = 'info@rivenditoreauto.com';
+
+function submitLead(form, submitBtn) {
   var payload = {
     fullname: form.fullname.value.trim(),
     phone: form.phone.value.trim(),
@@ -165,17 +159,57 @@ function submitLead(form, submitBtn, statusEl) {
     notes: form.notes.value.trim()
   };
 
+  if (!FORM_ENDPOINT) {
+    openEmailDraft(payload);
+    return;
+  }
+
   if (submitBtn) submitBtn.setAttribute('disabled', 'disabled');
   setStatus('Invio in corso...', '');
 
-  // Simulazione di una chiamata di rete asincrona (placeholder).
-  window.setTimeout(function () {
-    // In assenza di un endpoint reale, il payload viene solo loggato in console
-    // per facilitare il debug in fase di sviluppo.
-    console.log('Lead da inviare (integrazione da collegare):', payload);
+  fetch(FORM_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+    .then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      setStatus('Richiesta inviata. Ti richiamiamo entro 24 ore lavorative per dirti se la tua zona è ancora libera.', 'success');
+      form.reset();
+    })
+    .catch(function () {
+      setStatus('Invio non riuscito. Riprova oppure scrivici a ' + CONTACT_EMAIL + '.', 'error');
+    })
+    .then(function () {
+      if (submitBtn) submitBtn.removeAttribute('disabled');
+    });
+}
 
-    if (submitBtn) submitBtn.removeAttribute('disabled');
-    setStatus('Richiesta inviata. Un consulente ti ricontatterà entro 24 ore lavorative per verificare la disponibilità nella tua zona.', 'success');
-    form.reset();
-  }, 700);
+/* Ripiego senza endpoint: apre il programma di posta con la richiesta compilata */
+function openEmailDraft(payload) {
+  var body = [
+    'Nome e cognome: ' + payload.fullname,
+    'Telefono: ' + payload.phone,
+    'Email: ' + payload.email,
+    'Attività: ' + payload.company,
+    'Zona / città: ' + payload.zone,
+    'Persone nell\'attività: ' + payload.employees,
+    'Soci: ' + (payload.partners || 'non indicato'),
+    'Note: ' + (payload.notes || '-')
+  ].join('\n');
+
+  var href = 'mailto:' + CONTACT_EMAIL +
+    '?subject=' + encodeURIComponent('Verifica disponibilità di zona - ' + payload.company) +
+    '&body=' + encodeURIComponent(body);
+
+  setStatus('Ultimo passaggio: invia l\'email che si è aperta. Se non si è aperta, ', 'info');
+
+  var link = document.createElement('a');
+  link.href = href;
+  link.textContent = 'clicca qui per prepararla';
+  var statusEl = document.getElementById('form-status');
+  statusEl.appendChild(link);
+  statusEl.appendChild(document.createTextNode(' o scrivici a ' + CONTACT_EMAIL + '.'));
+
+  window.location.href = href;
 }
